@@ -6,6 +6,7 @@ namespace ChatbotApp
     public partial class Form1 : Form
     {
         private readonly AyarYonetici _ayarYonetici = new AyarYonetici();
+        private readonly SohbetKaydedici _sohbetKaydedici = new SohbetKaydedici();
         private readonly ChatAyarlari _ayarlar;
         private readonly ChatServisi _chatServisi;
         private bool _istekDevamEdiyor;
@@ -28,6 +29,8 @@ namespace ChatbotApp
             btnModelleriYenile.Click += BtnModelleriYenile_Click;
             btnTalimatUygula.Click += BtnTalimatUygula_Click;
             btnTemizle.Click += BtnTemizle_Click;
+            btnKaydet.Click += BtnKaydet_Click;
+            btnYukle.Click += BtnYukle_Click;
             cmbModel.TextChanged += CmbModel_TextChanged;
         }
 
@@ -325,6 +328,100 @@ namespace ChatbotApp
             rtbSohbet.Clear();
             BilgiSatiriEkle($"Sohbet geçmişi temizlendi. Model: {_chatServisi.ModelAdi}");
             BilgiCubugunuGuncelle("Geçmiş temizlendi.");
+        }
+
+        private void BtnKaydet_Click(object? sender, EventArgs e)
+        {
+            if (_istekDevamEdiyor)
+            {
+                return;
+            }
+
+            if (_chatServisi.Gecmis.Count == 0)
+            {
+                MessageBox.Show(
+                    "Kaydedilecek sohbet geçmişi bulunmuyor.",
+                    "Bilgi",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+
+            using SaveFileDialog diyalog = new SaveFileDialog
+            {
+                Title = "Sohbet Geçmişini Kaydet",
+                Filter = "JSON Sohbet Dosyası (*.json)|*.json|Metin Dosyası (*.txt)|*.txt",
+                FileName = $"sohbet_{DateTime.Now:yyyyMMdd_HHmm}.json"
+            };
+
+            if (diyalog.ShowDialog(this) != DialogResult.OK)
+            {
+                return;
+            }
+
+            try
+            {
+                _sohbetKaydedici.Kaydet(_chatServisi.Gecmis, diyalog.FileName, _chatServisi.ModelAdi);
+                BilgiCubugunuGuncelle($"Sohbet kaydedildi: {Path.GetFileName(diyalog.FileName)}");
+                MessageBox.Show(
+                    $"Sohbet geçmişi başarıyla kaydedildi:\n{diyalog.FileName}",
+                    "Kayıt Başarılı",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                BilgiCubugunuGuncelle($"Hata: {ex.Message}");
+                MessageBox.Show(
+                    $"Sohbet kaydedilirken hata oluştu:\n{ex.Message}",
+                    "Kayıt Hatası",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        private void BtnYukle_Click(object? sender, EventArgs e)
+        {
+            if (_istekDevamEdiyor)
+            {
+                return;
+            }
+
+            using OpenFileDialog diyalog = new OpenFileDialog
+            {
+                Title = "Sohbet Geçmişi Yükle",
+                Filter = "JSON Sohbet Dosyası (*.json)|*.json",
+                CheckFileExists = true
+            };
+
+            if (diyalog.ShowDialog(this) != DialogResult.OK)
+            {
+                return;
+            }
+
+            try
+            {
+                List<Mesaj> mesajlar = _sohbetKaydedici.Yukle(diyalog.FileName);
+                _chatServisi.GecmisiYukle(mesajlar);
+                rtbSohbet.Clear();
+                BilgiSatiriEkle($"Sohbet geçmişi yüklendi: {Path.GetFileName(diyalog.FileName)}");
+
+                foreach (Mesaj mesaj in _chatServisi.Gecmis)
+                {
+                    MesajEkranaYaz(mesaj);
+                }
+
+                BilgiCubugunuGuncelle($"Sohbet geçmişi yüklendi ({_chatServisi.Gecmis.Count} mesaj).");
+            }
+            catch (Exception ex)
+            {
+                BilgiCubugunuGuncelle($"Hata: {ex.Message}");
+                MessageBox.Show(
+                    $"Sohbet dosyası yüklenemedi:\n{ex.Message}",
+                    "Yükleme Hatası",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
     }
 }
