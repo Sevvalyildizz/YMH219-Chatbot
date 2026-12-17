@@ -4,9 +4,7 @@ namespace ChatbotApp
     {
         public Form1()
         {
-            Text = "YMH219 - LLM Sohbet Botu";
-            Width = 900;
-            Height = 620;
+            InitializeComponent();
         }
     }
 }
