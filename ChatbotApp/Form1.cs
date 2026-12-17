@@ -21,9 +21,19 @@ namespace ChatbotApp
 
         private void OlaylariBagla()
         {
+            Load += Form1_Load;
             FormClosing += Form1_FormClosing;
             btnGonder.Click += BtnGonder_Click;
             txtMesaj.KeyDown += TxtMesaj_KeyDown;
+            btnModelleriYenile.Click += BtnModelleriYenile_Click;
+            btnTalimatUygula.Click += BtnTalimatUygula_Click;
+            btnTemizle.Click += BtnTemizle_Click;
+            cmbModel.TextChanged += CmbModel_TextChanged;
+        }
+
+        private async void Form1_Load(object? sender, EventArgs e)
+        {
+            await ModelleriYukleAsync(sessiz: true);
         }
 
         private void BaslangicDurumunuAyarla()
@@ -68,6 +78,13 @@ namespace ChatbotApp
             {
                 BilgiCubugunuGuncelle("Boş mesaj gönderilemez.");
                 txtMesaj.Focus();
+                return;
+            }
+
+            if (kullaniciMetni.Equals("/temizle", StringComparison.OrdinalIgnoreCase))
+            {
+                txtMesaj.Clear();
+                SohbetGecmisiniTemizle();
                 return;
             }
 
@@ -183,6 +200,131 @@ namespace ChatbotApp
             btnKaydet.Enabled = etkin;
             btnYukle.Enabled = etkin;
             btnTemizle.Enabled = etkin;
+        }
+
+        private void CmbModel_TextChanged(object? sender, EventArgs e)
+        {
+            string model = cmbModel.Text.Trim();
+            if (!string.IsNullOrWhiteSpace(model))
+            {
+                _chatServisi.ModelAdi = model;
+                lblBilgi.Text = $"Model: {_chatServisi.ModelAdi} | Mesaj: {_chatServisi.Gecmis.Count}";
+            }
+        }
+
+        private async void BtnModelleriYenile_Click(object? sender, EventArgs e)
+        {
+            if (_istekDevamEdiyor)
+            {
+                return;
+            }
+
+            await ModelleriYukleAsync(sessiz: false);
+        }
+
+        private async Task ModelleriYukleAsync(bool sessiz)
+        {
+            _istekDevamEdiyor = true;
+            KontrolleriGuncelle();
+            BilgiCubugunuGuncelle("Kurulu Ollama modelleri alınıyor...");
+
+            try
+            {
+                List<string> modeller = await _chatServisi.KuruluModelleriGetirAsync();
+                string mevcutSecim = cmbModel.Text.Trim();
+
+                cmbModel.BeginUpdate();
+                cmbModel.Items.Clear();
+                foreach (string model in modeller)
+                {
+                    cmbModel.Items.Add(model);
+                }
+
+                if (!string.IsNullOrWhiteSpace(mevcutSecim) &&
+                    !modeller.Contains(mevcutSecim, StringComparer.OrdinalIgnoreCase))
+                {
+                    cmbModel.Items.Add(mevcutSecim);
+                }
+                cmbModel.EndUpdate();
+
+                if (!string.IsNullOrWhiteSpace(mevcutSecim))
+                {
+                    cmbModel.Text = mevcutSecim;
+                }
+                else if (modeller.Count > 0)
+                {
+                    cmbModel.SelectedIndex = 0;
+                }
+
+                BilgiCubugunuGuncelle(modeller.Count > 0
+                    ? $"Ollama bağlandı. {modeller.Count} model listelendi."
+                    : "Ollama bağlı ancak kurulu model bulunamadı.");
+            }
+            catch (Exception ex)
+            {
+                BilgiCubugunuGuncelle(sessiz
+                    ? "Uyarı: Ollama servisi şu an kapalı. Başlattıktan sonra mesaj gönderebilirsiniz."
+                    : $"Hata: {ex.Message}");
+
+                if (!sessiz)
+                {
+                    MessageBox.Show(
+                        ex.Message,
+                        "Ollama Bağlantı Hatası",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                }
+            }
+            finally
+            {
+                _istekDevamEdiyor = false;
+                KontrolleriGuncelle();
+            }
+        }
+
+        private void BtnTalimatUygula_Click(object? sender, EventArgs e)
+        {
+            if (_istekDevamEdiyor)
+            {
+                return;
+            }
+
+            _chatServisi.SistemTalimati = txtSistemTalimati.Text.Trim();
+            _chatServisi.ModelAdi = cmbModel.Text.Trim();
+            _ayarlar.SistemTalimati = _chatServisi.SistemTalimati;
+            if (!string.IsNullOrWhiteSpace(_chatServisi.ModelAdi))
+            {
+                _ayarlar.ModelAdi = _chatServisi.ModelAdi;
+            }
+
+            try
+            {
+                _ayarYonetici.Kaydet(_ayarlar);
+                BilgiSatiriEkle("Sistem talimatı ve model ayarı güncellendi.");
+                BilgiCubugunuGuncelle("Ayarlar kaydedildi.");
+            }
+            catch (Exception ex)
+            {
+                BilgiCubugunuGuncelle($"Ayarlar bellek içinde güncellendi (dosya hatası: {ex.Message}).");
+            }
+        }
+
+        private void BtnTemizle_Click(object? sender, EventArgs e)
+        {
+            if (_istekDevamEdiyor)
+            {
+                return;
+            }
+
+            SohbetGecmisiniTemizle();
+        }
+
+        private void SohbetGecmisiniTemizle()
+        {
+            _chatServisi.GecmisiTemizle();
+            rtbSohbet.Clear();
+            BilgiSatiriEkle($"Sohbet geçmişi temizlendi. Model: {_chatServisi.ModelAdi}");
+            BilgiCubugunuGuncelle("Geçmiş temizlendi.");
         }
     }
 }
